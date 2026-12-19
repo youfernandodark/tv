@@ -1,0 +1,2260 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>TikTok Live — Chat Reader</title>
+<style>
+  :root {
+    --bg:         #08080c;
+    --bg-elev:    #101018;
+    --bg-card:    rgba(255,255,255,0.035);
+    --bg-hover:   rgba(255,255,255,0.06);
+    --border:     rgba(255,255,255,0.08);
+    --border-str: rgba(255,255,255,0.14);
+    --text:       #ececf2;
+    --text-dim:   #8b8b9e;
+    --text-mute:  #5a5a6e;
+    --accent:     #25f4ee;
+    --accent-2:   #fe2c55;
+    --gradient:   linear-gradient(135deg, #25f4ee 0%, #fe2c55 100%);
+    --success:    #22c55e;
+    --warning:    #f59e0b;
+    --danger:     #ef4444;
+    --radius:     14px;
+    --radius-sm:  8px;
+    --shadow:     0 8px 32px rgba(0,0,0,0.4);
+    --font:       'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  html, body {
+    height: 100%;
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font);
+    font-size: 14px;
+    overflow: hidden;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background:
+      radial-gradient(800px circle at 10% -10%, rgba(37,244,238,0.08), transparent 40%),
+      radial-gradient(800px circle at 90% 110%, rgba(254,44,85,0.08), transparent 40%);
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  /* =========================================================
+     MODOS ESPECIAIS (aplicados via body class)
+     ========================================================= */
+  body.compact .msg { padding: 4px 8px; gap: 8px; }
+  body.compact .msg__avatar { width: 26px; height: 26px; }
+  body.compact .msg__body { font-size: 12.5px; }
+  body.compact .msg__name { font-size: 12px; }
+  body.compact .gift-item { padding: 5px 8px; }
+  body.compact .top-item { padding: 5px 8px; }
+
+  body.hide-timestamps .msg__time { display: none; }
+
+  body.font-small  .msg__body { font-size: 12.5px; }
+  body.font-large  .msg__body { font-size: 15.5px; }
+  body.font-large  .msg__name { font-size: 14px; }
+
+  /* =========================================================
+     START SCREEN
+     ========================================================= */
+  .start-screen {
+    position: fixed;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    padding: 24px;
+    z-index: 100;
+    background: var(--bg);
+    overflow-y: auto;
+  }
+  .start-screen.hidden { display: none; }
+
+  .start-card {
+    width: 100%;
+    max-width: 440px;
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    padding: 40px 32px 32px;
+    backdrop-filter: blur(24px);
+    box-shadow: 0 24px 64px rgba(0,0,0,0.6);
+    text-align: center;
+    animation: fadeUp .5s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  @keyframes fadeUp {
+    from { opacity: 0; transform: translateY(24px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+
+  .start-logo {
+    width: 64px; height: 64px;
+    border-radius: 18px;
+    background: var(--gradient);
+    display: grid; place-items: center;
+    font-weight: 900; font-size: 28px; color: #000;
+    margin: 0 auto 20px;
+    box-shadow: 0 0 40px rgba(37,244,238,0.4);
+    animation: glow 3s ease-in-out infinite alternate;
+  }
+  @keyframes glow {
+    from { box-shadow: 0 0 40px rgba(37,244,238,0.4); }
+    to   { box-shadow: 0 0 60px rgba(254,44,85,0.5); }
+  }
+
+  .start-title { font-size: 22px; font-weight: 800; letter-spacing: -0.02em; margin-bottom: 8px; }
+  .start-subtitle { font-size: 14px; color: var(--text-dim); line-height: 1.5; margin-bottom: 28px; }
+
+  .input-group {
+    display: flex;
+    align-items: center;
+    background: rgba(0,0,0,0.4);
+    border: 1.5px solid var(--border);
+    border-radius: 12px;
+    padding: 4px 4px 4px 16px;
+    transition: all .2s ease;
+    text-align: left;
+  }
+  .input-group:focus-within { border-color: var(--accent); box-shadow: 0 0 0 4px rgba(37,244,238,0.12); }
+  .input-group.error { border-color: var(--danger); box-shadow: 0 0 0 4px rgba(239,68,68,0.12); }
+  .input-at { font-size: 18px; font-weight: 800; color: var(--accent); margin-right: 2px; user-select: none; }
+  .input-group input {
+    flex: 1; background: transparent; border: none; color: var(--text);
+    font-size: 17px; font-weight: 500; font-family: inherit; outline: none;
+    padding: 14px 8px; min-width: 0;
+  }
+  .input-group input::placeholder { color: var(--text-mute); font-weight: 400; }
+
+  .error-box {
+    margin-top: 10px; padding: 10px 14px;
+    background: rgba(239,68,68,0.1);
+    border: 1px solid rgba(239,68,68,0.3);
+    border-radius: 8px;
+    color: #fca5a5; font-size: 13px; text-align: left;
+    display: none; line-height: 1.4;
+  }
+  .error-box.visible { display: block; animation: shake .3s ease; }
+  @keyframes shake {
+    0%, 100% { transform: translateX(0); }
+    25% { transform: translateX(-6px); }
+    75% { transform: translateX(6px); }
+  }
+
+  .connect-btn {
+    width: 100%; margin-top: 20px; padding: 15px 24px;
+    background: var(--gradient); border: none; border-radius: 12px;
+    color: #000; font-family: inherit; font-size: 15px; font-weight: 800;
+    letter-spacing: 0.02em; cursor: pointer; transition: all .2s ease;
+    display: flex; align-items: center; justify-content: center; gap: 8px;
+  }
+  .connect-btn:hover:not(:disabled) { transform: translateY(-2px); box-shadow: 0 12px 32px rgba(37,244,238,0.35); }
+  .connect-btn:active:not(:disabled) { transform: translateY(0); }
+  .connect-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+  .start-hint {
+    margin-top: 24px; padding: 12px 16px;
+    background: rgba(245,158,11,0.08);
+    border: 1px solid rgba(245,158,11,0.25);
+    border-radius: 10px;
+    font-size: 12.5px; color: #fcd34d; line-height: 1.5;
+  }
+  .start-hint strong { color: #fde68a; }
+
+  /* =========================================================
+     LOADING OVERLAY
+     ========================================================= */
+  .loading-overlay {
+    position: fixed; inset: 0;
+    background: rgba(8,8,12,0.85); backdrop-filter: blur(8px);
+    display: none; place-items: center; z-index: 200;
+    gap: 20px; color: var(--text); text-align: center;
+  }
+  .loading-overlay.active { display: grid; }
+  .spinner {
+    width: 48px; height: 48px;
+    border: 3px solid var(--border-str); border-top-color: var(--accent);
+    border-radius: 50%; animation: spin 1s linear infinite; margin: 0 auto 16px;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .loading-text { font-size: 14px; color: var(--text-dim); font-weight: 500; }
+  .loading-sub  { font-size: 12px; color: var(--text-mute); margin-top: 6px; }
+
+  /* =========================================================
+     TOASTS
+     ========================================================= */
+  .toast-container {
+    position: fixed; top: 20px; left: 50%; transform: translateX(-50%);
+    z-index: 300; display: flex; flex-direction: column; gap: 8px; pointer-events: none;
+  }
+  .toast {
+    padding: 12px 20px; background: var(--bg-elev);
+    border: 1px solid var(--border-str); border-radius: 10px;
+    color: var(--text); font-size: 13px; font-weight: 600;
+    box-shadow: var(--shadow); opacity: 0; transform: translateY(-20px);
+    transition: all .3s cubic-bezier(0.16, 1, 0.3, 1); max-width: 400px;
+  }
+  .toast.show { opacity: 1; transform: translateY(0); }
+  .toast--success { border-color: var(--success); color: #86efac; }
+  .toast--error   { border-color: var(--danger);  color: #fca5a5; }
+  .toast--warning { border-color: var(--warning); color: #fcd34d; }
+
+  /* =========================================================
+     MODAIS (login + settings)
+     ========================================================= */
+  .modal-overlay {
+    position: fixed; inset: 0;
+    background: rgba(8,8,12,0.8); backdrop-filter: blur(8px);
+    display: none; align-items: center; justify-content: center;
+    z-index: 250; padding: 24px; overflow-y: auto;
+  }
+  .modal-overlay.active { display: flex; animation: fadeIn .2s ease; }
+  @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+
+  .modal {
+    width: 100%; max-width: 640px;
+    background: var(--bg-elev);
+    border: 1px solid var(--border-str);
+    border-radius: 16px;
+    box-shadow: 0 24px 64px rgba(0,0,0,0.7);
+    display: flex; flex-direction: column;
+    max-height: 90vh;
+    animation: modalIn .3s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  .modal--small { max-width: 420px; }
+  @keyframes modalIn {
+    from { opacity: 0; transform: scale(.95) translateY(10px); }
+    to   { opacity: 1; transform: scale(1) translateY(0); }
+  }
+
+  .modal__header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 18px 22px;
+    border-bottom: 1px solid var(--border);
+    flex-shrink: 0;
+  }
+  .modal__header h2 {
+    font-size: 16px; font-weight: 800; letter-spacing: -0.01em;
+    display: flex; align-items: center; gap: 8px;
+  }
+  .modal__close {
+    width: 32px; height: 32px;
+    background: transparent; border: none;
+    color: var(--text-dim); font-size: 22px; line-height: 1;
+    cursor: pointer; border-radius: 8px;
+    transition: all .15s ease;
+    display: grid; place-items: center;
+  }
+  .modal__close:hover { background: var(--bg-hover); color: var(--text); }
+
+  .modal__body {
+    flex: 1; overflow-y: auto;
+    padding: 20px 22px;
+    scrollbar-width: thin;
+    scrollbar-color: var(--border-str) transparent;
+  }
+  .modal__body::-webkit-scrollbar { width: 6px; }
+  .modal__body::-webkit-scrollbar-thumb { background: var(--border-str); border-radius: 3px; }
+
+  .modal__footer {
+    display: flex; gap: 10px; justify-content: flex-end;
+    padding: 16px 22px;
+    border-top: 1px solid var(--border);
+    flex-shrink: 0;
+  }
+
+  .btn {
+    padding: 10px 18px;
+    border-radius: 10px;
+    font-family: inherit; font-size: 13px; font-weight: 700;
+    cursor: pointer; transition: all .15s ease;
+    border: 1px solid var(--border-str);
+    background: var(--bg-card);
+    color: var(--text);
+  }
+  .btn:hover { background: var(--bg-hover); }
+  .btn--primary {
+    background: var(--gradient); border-color: transparent; color: #000;
+  }
+  .btn--primary:hover:not(:disabled) {
+    transform: translateY(-1px);
+    box-shadow: 0 6px 20px rgba(37,244,238,0.3);
+  }
+  .btn--primary:disabled { opacity: 0.5; cursor: not-allowed; }
+  .btn--danger {
+    background: rgba(239,68,68,0.1);
+    border-color: rgba(239,68,68,0.4);
+    color: #fca5a5;
+  }
+  .btn--danger:hover { background: rgba(239,68,68,0.2); }
+
+  /* Seções de configurações */
+  .setting-section {
+    margin-bottom: 26px;
+  }
+  .setting-section:last-child { margin-bottom: 0; }
+  .setting-section__title {
+    font-size: 11px; font-weight: 700;
+    text-transform: uppercase; letter-spacing: 0.1em;
+    color: var(--text-mute);
+    margin-bottom: 12px;
+    padding-bottom: 6px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .setting-row {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 16px; padding: 10px 0;
+  }
+  .setting-row + .setting-row { border-top: 1px solid rgba(255,255,255,0.04); }
+  .setting-row__label { flex: 1; min-width: 0; }
+  .setting-row__title { font-size: 13px; font-weight: 600; color: var(--text); margin-bottom: 2px; }
+  .setting-row__desc { font-size: 11.5px; color: var(--text-mute); line-height: 1.4; }
+  .setting-row__control { flex-shrink: 0; display: flex; align-items: center; gap: 8px; }
+
+  /* Toggle */
+  .toggle { position: relative; display: inline-block; width: 44px; height: 24px; cursor: pointer; flex-shrink: 0; }
+  .toggle input { opacity: 0; width: 0; height: 0; }
+  .toggle__track {
+    position: absolute; inset: 0;
+    background: var(--border-str);
+    border-radius: 999px;
+    transition: background .2s ease;
+  }
+  .toggle__thumb {
+    position: absolute; top: 2px; left: 2px;
+    width: 20px; height: 20px;
+    background: #fff;
+    border-radius: 50%;
+    transition: transform .2s ease;
+  }
+  .toggle input:checked + .toggle__track { background: var(--accent); }
+  .toggle input:checked + .toggle__track .toggle__thumb { transform: translateX(20px); }
+
+  /* Range */
+  .range-wrap { display: flex; align-items: center; gap: 10px; min-width: 150px; }
+  .range-wrap input[type="range"] {
+    flex: 1; height: 4px;
+    -webkit-appearance: none; appearance: none;
+    background: var(--border-str); border-radius: 2px;
+    outline: none;
+  }
+  .range-wrap input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none; appearance: none;
+    width: 16px; height: 16px;
+    background: var(--accent); border-radius: 50%; cursor: pointer;
+    box-shadow: 0 0 8px rgba(37,244,238,0.5);
+  }
+  .range-wrap input[type="range"]::-moz-range-thumb {
+    width: 16px; height: 16px;
+    background: var(--accent); border-radius: 50%; cursor: pointer;
+    border: none;
+  }
+  .range-wrap__value {
+    min-width: 42px; text-align: right;
+    font-size: 12px; font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    color: var(--accent);
+  }
+
+  /* Select / Input */
+  .field-select, .field-input {
+    background: rgba(0,0,0,0.35);
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 8px 12px;
+    border-radius: 8px;
+    font-family: inherit;
+    font-size: 13px;
+    outline: none;
+    transition: border-color .2s;
+    min-width: 140px;
+  }
+  .field-select:focus, .field-input:focus { border-color: var(--accent); }
+  .field-input::placeholder { color: var(--text-mute); }
+
+  /* =========================================================
+     DASHBOARD
+     ========================================================= */
+  .app {
+    position: relative; z-index: 1;
+    height: 100vh; display: none;
+    grid-template-rows: auto auto 1fr;
+    gap: 16px; padding: 16px 20px 20px;
+  }
+  .app.active { display: grid; }
+
+  .header {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 16px;
+  }
+  .brand { display: flex; align-items: center; gap: 12px; }
+  .brand__logo {
+    width: 40px; height: 40px;
+    border-radius: 12px;
+    background: var(--gradient);
+    display: grid; place-items: center;
+    font-weight: 800; font-size: 18px; color: #000;
+    box-shadow: 0 0 24px rgba(37,244,238,0.35);
+  }
+  .brand__title { font-size: 17px; font-weight: 700; letter-spacing: -0.02em; }
+  .brand__sub   { font-size: 12px; color: var(--text-dim); }
+
+  .header-right { display: flex; align-items: center; gap: 10px; }
+
+  .status {
+    display: flex; align-items: center; gap: 8px;
+    padding: 8px 14px;
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    font-size: 12px; font-weight: 600;
+    color: var(--text-dim);
+    transition: all .25s ease;
+    white-space: nowrap;
+  }
+  .status__dot {
+    width: 8px; height: 8px; border-radius: 50%;
+    background: var(--text-mute); transition: all .25s ease; flex-shrink: 0;
+  }
+  .status.is-live { color: var(--success); border-color: rgba(34,197,94,0.3); background: rgba(34,197,94,0.08); }
+  .status.is-live .status__dot { background: var(--success); animation: pulse-green 1.8s infinite; }
+  .status.is-waiting { color: #fcd34d; border-color: rgba(245,158,11,0.35); background: rgba(245,158,11,0.1); }
+  .status.is-waiting .status__dot { background: var(--warning); animation: pulse-yellow 1.8s infinite; }
+  .status.is-offline { color: var(--danger); border-color: rgba(239,68,68,0.3); background: rgba(239,68,68,0.08); }
+  .status.is-offline .status__dot { background: var(--danger); }
+
+  @keyframes pulse-green {
+    0%   { box-shadow: 0 0 0 0 rgba(34,197,94,0.6); }
+    70%  { box-shadow: 0 0 0 10px rgba(34,197,94,0); }
+    100% { box-shadow: 0 0 0 0 rgba(34,197,94,0); }
+  }
+  @keyframes pulse-yellow {
+    0%   { box-shadow: 0 0 0 0 rgba(245,158,11,0.6); }
+    70%  { box-shadow: 0 0 0 10px rgba(245,158,11,0); }
+    100% { box-shadow: 0 0 0 0 rgba(245,158,11,0); }
+  }
+
+  .icon-btn {
+    width: 38px; height: 38px;
+    border-radius: 10px;
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    color: var(--text-dim);
+    cursor: pointer;
+    display: grid; place-items: center;
+    transition: all .2s ease;
+    flex-shrink: 0;
+  }
+  .icon-btn:hover {
+    color: var(--danger);
+    border-color: rgba(239,68,68,0.4);
+    background: rgba(239,68,68,0.08);
+  }
+  .icon-btn svg { width: 18px; height: 18px; }
+  #settingsBtn:hover {
+    color: var(--accent);
+    border-color: rgba(37,244,238,0.4);
+    background: rgba(37,244,238,0.08);
+  }
+
+  .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+  .stat {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 14px 16px;
+    display: flex; align-items: center; gap: 12px;
+    backdrop-filter: blur(20px);
+    transition: all .2s ease;
+  }
+  .stat:hover { background: var(--bg-hover); border-color: var(--border-str); }
+  .stat__icon {
+    width: 38px; height: 38px; border-radius: 10px;
+    display: grid; place-items: center; font-size: 18px; flex-shrink: 0;
+  }
+  .stat__icon.i-comment { background: rgba(37,244,238,0.12); color: var(--accent); }
+  .stat__icon.i-gift    { background: rgba(254,44,85,0.12);  color: var(--accent-2); }
+  .stat__icon.i-like    { background: rgba(244,63,94,0.12);  color: #f43f5e; }
+  .stat__icon.i-view    { background: rgba(34,197,94,0.12);  color: var(--success); }
+  .stat__label {
+    font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em;
+    color: var(--text-mute); font-weight: 600;
+  }
+  .stat__value {
+    font-size: 22px; font-weight: 700; letter-spacing: -0.02em;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .main { display: grid; grid-template-columns: 1fr 340px; gap: 16px; min-height: 0; }
+
+  .panel {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    backdrop-filter: blur(20px);
+    display: flex; flex-direction: column;
+    min-height: 0; overflow: hidden;
+  }
+  .panel__header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 14px 18px;
+    border-bottom: 1px solid var(--border);
+    flex-shrink: 0; gap: 10px; flex-wrap: wrap;
+  }
+  .panel__title {
+    display: flex; align-items: center; gap: 10px;
+    font-size: 13px; font-weight: 700; letter-spacing: 0.02em;
+    text-transform: uppercase; color: var(--text-dim);
+  }
+  .panel__title .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+
+  .offline-banner {
+    display: flex; align-items: center; gap: 12px;
+    padding: 12px 16px;
+    background: linear-gradient(90deg, rgba(245,158,11,0.14), rgba(245,158,11,0.04));
+    border-bottom: 1px solid rgba(245,158,11,0.25);
+    flex-shrink: 0;
+    animation: bannerFade .3s ease;
+  }
+  @keyframes bannerFade {
+    from { opacity: 0; transform: translateY(-6px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+  .offline-banner__icon { font-size: 22px; animation: spinPulse 2s ease-in-out infinite; flex-shrink: 0; }
+  @keyframes spinPulse {
+    0%, 100% { transform: scale(1); opacity: 1; }
+    50%      { transform: scale(1.1); opacity: 0.7; }
+  }
+  .offline-banner__content { flex: 1; min-width: 0; }
+  .offline-banner__title { font-size: 13px; font-weight: 700; color: #fcd34d; margin-bottom: 2px; }
+  .offline-banner__sub { font-size: 12px; color: #fbbf24; opacity: 0.85; font-variant-numeric: tabular-nums; }
+  .offline-banner__retry {
+    padding: 7px 12px; background: rgba(245,158,11,0.2);
+    border: 1px solid rgba(245,158,11,0.4);
+    border-radius: 8px; color: #fcd34d;
+    font-family: inherit; font-size: 12px; font-weight: 700;
+    cursor: pointer; transition: all .15s ease;
+    white-space: nowrap; flex-shrink: 0;
+  }
+  .offline-banner__retry:hover:not(:disabled) { background: rgba(245,158,11,0.35); transform: translateY(-1px); }
+  .offline-banner__retry:disabled { opacity: 0.5; cursor: not-allowed; }
+
+  .toolbar {
+    display: flex; align-items: center; gap: 8px;
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--border);
+    flex-shrink: 0; flex-wrap: wrap;
+  }
+  .search { position: relative; flex: 1; min-width: 140px; }
+  .search input {
+    width: 100%; background: rgba(0,0,0,0.35);
+    border: 1px solid var(--border); color: var(--text);
+    padding: 8px 12px 8px 34px;
+    border-radius: var(--radius-sm);
+    font-size: 13px; font-family: inherit; outline: none;
+    transition: border-color .2s;
+  }
+  .search input:focus { border-color: var(--accent); }
+  .search input::placeholder { color: var(--text-mute); }
+  .search::before {
+    content: '🔍'; position: absolute; left: 10px; top: 50%;
+    transform: translateY(-50%); font-size: 12px; opacity: 0.6;
+  }
+  .chip {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 7px 12px; background: rgba(0,0,0,0.35);
+    border: 1px solid var(--border); border-radius: 999px;
+    color: var(--text-dim); font-size: 12px; font-weight: 600;
+    cursor: pointer; user-select: none; transition: all .15s ease;
+  }
+  .chip:hover { color: var(--text); border-color: var(--border-str); }
+  .chip.active { color: #000; background: var(--accent); border-color: var(--accent); }
+  .chip.active.gift { background: var(--accent-2); border-color: var(--accent-2); color: #fff; }
+  .chip .cnt { font-variant-numeric: tabular-nums; opacity: 0.7; }
+
+  .feed {
+    flex: 1; overflow-y: auto;
+    padding: 10px 12px;
+    scroll-behavior: smooth;
+    scrollbar-width: thin;
+    scrollbar-color: var(--border-str) transparent;
+  }
+  .feed::-webkit-scrollbar { width: 8px; }
+  .feed::-webkit-scrollbar-track { background: transparent; }
+  .feed::-webkit-scrollbar-thumb { background: var(--border-str); border-radius: 4px; }
+  .feed::-webkit-scrollbar-thumb:hover { background: rgba(255,255,255,0.25); }
+
+  .empty {
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    height: 100%; gap: 12px;
+    color: var(--text-mute); text-align: center; padding: 40px 20px;
+  }
+  .empty__icon { font-size: 48px; opacity: 0.4; }
+  .empty__text { font-size: 14px; max-width: 300px; line-height: 1.5; }
+  .empty__text strong { color: #fcd34d; }
+
+  .msg {
+    display: flex; gap: 10px;
+    padding: 8px 10px; border-radius: var(--radius-sm);
+    animation: slideIn .25s ease;
+    transition: background .15s ease;
+  }
+  .msg:hover { background: var(--bg-hover); }
+  @keyframes slideIn {
+    from { opacity: 0; transform: translateY(6px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+  .msg__avatar {
+    width: 34px; height: 34px; border-radius: 50%;
+    flex-shrink: 0; background: var(--bg-elev);
+    object-fit: cover; border: 2px solid var(--border);
+  }
+  .msg__content { min-width: 0; flex: 1; }
+  .msg__header { display: flex; align-items: baseline; gap: 8px; margin-bottom: 2px; }
+  .msg__name {
+    font-weight: 700; font-size: 13px; color: var(--text);
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    max-width: 200px;
+  }
+  .msg__badge {
+    font-size: 10px; font-weight: 700;
+    padding: 2px 6px; border-radius: 4px;
+    text-transform: uppercase; letter-spacing: 0.04em;
+  }
+  .badge--gift   { background: rgba(254,44,85,0.15); color: var(--accent-2); }
+  .badge--like   { background: rgba(244,63,94,0.15); color: #f43f5e; }
+  .badge--member { background: rgba(34,197,94,0.15); color: var(--success); }
+  .badge--follow { background: rgba(37,244,238,0.15); color: var(--accent); }
+  .badge--share  { background: rgba(168,85,247,0.15); color: #a855f7; }
+  .msg__time {
+    font-size: 11px; color: var(--text-mute);
+    font-variant-numeric: tabular-nums; margin-left: auto; flex-shrink: 0;
+  }
+  .msg__body {
+    font-size: 13.5px; line-height: 1.5; color: var(--text);
+    word-wrap: break-word; overflow-wrap: break-word;
+  }
+  .msg--gift {
+    background: linear-gradient(90deg, rgba(254,44,85,0.08), transparent 70%);
+    border-left: 3px solid var(--accent-2);
+  }
+  .msg--gift .msg__body { color: #ffd4dc; }
+  .msg--like   { background: linear-gradient(90deg, rgba(244,63,94,0.06), transparent 70%); }
+  .msg--like   .msg__body { color: var(--text-dim); font-style: italic; }
+  .msg--member { background: linear-gradient(90deg, rgba(34,197,94,0.06), transparent 70%); }
+  .msg--member .msg__body { color: var(--text-dim); font-style: italic; }
+  .msg--follow { background: linear-gradient(90deg, rgba(37,244,238,0.06), transparent 70%); }
+  .msg--follow .msg__body { color: var(--text-dim); font-style: italic; }
+  .msg--share  .msg__body { color: var(--text-dim); font-style: italic; }
+
+  .gift-icon { width: 22px; height: 22px; vertical-align: middle; margin: 0 4px; }
+  .gift-count {
+    display: inline-block; background: var(--accent-2); color: #fff;
+    font-weight: 800; font-size: 12px; padding: 1px 7px;
+    border-radius: 999px; margin-left: 4px;
+  }
+
+  .side { display: flex; flex-direction: column; gap: 16px; min-height: 0; overflow: hidden; }
+  .side-panel {
+    background: var(--bg-card); border: 1px solid var(--border);
+    border-radius: var(--radius); backdrop-filter: blur(20px);
+    display: flex; flex-direction: column;
+    min-height: 0; overflow: hidden; flex: 1;
+  }
+  .side-list {
+    flex: 1; overflow-y: auto; padding: 8px;
+    scrollbar-width: thin; scrollbar-color: var(--border-str) transparent;
+  }
+  .side-list::-webkit-scrollbar { width: 6px; }
+  .side-list::-webkit-scrollbar-thumb { background: var(--border-str); border-radius: 3px; }
+
+  .gift-item {
+    display: flex; align-items: center; gap: 10px;
+    padding: 8px 10px; border-radius: var(--radius-sm);
+    animation: slideIn .3s ease;
+  }
+  .gift-item:hover { background: var(--bg-hover); }
+  .gift-item__img {
+    width: 36px; height: 36px; border-radius: 8px;
+    background: rgba(254,44,85,0.1);
+    display: grid; place-items: center; flex-shrink: 0; overflow: hidden;
+  }
+  .gift-item__img img { width: 100%; height: 100%; object-fit: contain; }
+  .gift-item__info { min-width: 0; flex: 1; }
+  .gift-item__user {
+    font-size: 12.5px; font-weight: 700;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .gift-item__meta { font-size: 11.5px; color: var(--text-dim); }
+  .gift-item__diamonds {
+    font-size: 11px; font-weight: 700; color: var(--accent-2);
+    background: rgba(254,44,85,0.12); padding: 2px 6px;
+    border-radius: 6px; flex-shrink: 0;
+  }
+
+  .top-item {
+    display: flex; align-items: center; gap: 10px;
+    padding: 8px 10px; border-radius: var(--radius-sm);
+  }
+  .top-item:hover { background: var(--bg-hover); }
+  .top-item__rank {
+    width: 26px; height: 26px; border-radius: 8px;
+    display: grid; place-items: center;
+    font-size: 12px; font-weight: 800;
+    background: var(--bg-elev); color: var(--text-dim); flex-shrink: 0;
+  }
+  .top-item__rank.r1 { background: linear-gradient(135deg, #ffd700, #ff9500); color: #000; }
+  .top-item__rank.r2 { background: linear-gradient(135deg, #c0c0c0, #9ca3af); color: #000; }
+  .top-item__rank.r3 { background: linear-gradient(135deg, #cd7f32, #a0522d); color: #fff; }
+  .top-item__avatar {
+    width: 30px; height: 30px; border-radius: 50%;
+    object-fit: cover; background: var(--bg-elev); flex-shrink: 0;
+  }
+  .top-item__name {
+    flex: 1; font-size: 12.5px; font-weight: 600;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .top-item__diamonds {
+    font-size: 12px; font-weight: 700; color: var(--accent);
+    font-variant-numeric: tabular-nums;
+  }
+  .side-empty { padding: 32px 16px; text-align: center; color: var(--text-mute); font-size: 12.5px; }
+
+  @media (max-width: 1024px) {
+    .main { grid-template-columns: 1fr; }
+    .side { display: none; }
+    .stats { grid-template-columns: repeat(2, 1fr); }
+  }
+  @media (max-width: 640px) {
+    .app { padding: 12px; gap: 12px; }
+    .brand__title { font-size: 15px; }
+    .stat__value { font-size: 18px; }
+    .toolbar { padding: 8px; }
+    .start-card { padding: 32px 24px 24px; }
+    .offline-banner { flex-wrap: wrap; }
+  }
+</style>
+</head>
+<body>
+
+<!-- =========================================================
+     START SCREEN
+     ========================================================= -->
+<div id="startScreen" class="start-screen">
+  <div class="start-card">
+    <div class="start-logo">T</div>
+    <h1 class="start-title">TikTok Live Chat</h1>
+    <p class="start-subtitle">Digite o <strong>@</strong> do seu canal para começar a ler os comentários da sua live em tempo real.</p>
+
+    <form id="connectForm" novalidate>
+      <div class="input-group" id="inputGroup">
+        <span class="input-at">@</span>
+        <input id="usernameInput" type="text" placeholder="seucanal" autocomplete="off" autocapitalize="off" spellcheck="false" autofocus />
+      </div>
+      <div id="errorBox" class="error-box"></div>
+      <button type="submit" id="connectBtn" class="connect-btn"><span>Conectar</span></button>
+    </form>
+
+    <div class="start-hint">
+      ⚠️ <strong>Funciona mesmo se você estiver offline.</strong> Se a live não estiver ativa agora, o app aguarda e conecta automaticamente assim que ela começar.
+    </div>
+  </div>
+</div>
+
+<!-- =========================================================
+     LOADING OVERLAY
+     ========================================================= -->
+<div id="loadingOverlay" class="loading-overlay">
+  <div>
+    <div class="spinner"></div>
+    <div class="loading-text" id="loadingText">Conectando ao TikTok…</div>
+    <div class="loading-sub" id="loadingSub"></div>
+  </div>
+</div>
+
+<!-- =========================================================
+     TOASTS
+     ========================================================= -->
+<div id="toastContainer" class="toast-container"></div>
+
+<!-- =========================================================
+     LOGIN MODAL (para acessar configurações protegidas)
+     ========================================================= -->
+<div id="loginOverlay" class="modal-overlay">
+  <div class="modal modal--small">
+    <div class="modal__header">
+      <h2>🔒 Acesso restrito</h2>
+      <button class="modal__close" data-close="login">×</button>
+    </div>
+    <div class="modal__body">
+      <p style="font-size:13px; color: var(--text-dim); margin-bottom:16px; line-height: 1.5;">
+        Digite a senha para acessar as configurações do app.
+      </p>
+      <input type="password" id="loginPassword" class="field-input" placeholder="Senha" style="width: 100%; font-size: 15px; padding: 12px 14px;" autocomplete="current-password" />
+      <div id="loginError" class="error-box"></div>
+    </div>
+    <div class="modal__footer">
+      <button class="btn" data-close="login">Cancelar</button>
+      <button class="btn btn--primary" id="loginBtn">Entrar</button>
+    </div>
+  </div>
+</div>
+
+<!-- =========================================================
+     SETTINGS MODAL
+     ========================================================= -->
+<div id="settingsOverlay" class="modal-overlay">
+  <div class="modal">
+    <div class="modal__header">
+      <h2>⚙️ Configurações</h2>
+      <button class="modal__close" data-close="settings">×</button>
+    </div>
+    <div class="modal__body" id="settingsBody">
+
+      <!-- GERAL -->
+      <section class="setting-section">
+        <div class="setting-section__title">Geral</div>
+
+        <div class="setting-row">
+          <div class="setting-row__label">
+            <div class="setting-row__title">Usuário padrão</div>
+            <div class="setting-row__desc">Pré-preenche o @ na tela inicial</div>
+          </div>
+          <div class="setting-row__control">
+            <input type="text" id="setDefaultUsername" class="field-input" placeholder="seucanal" />
+          </div>
+        </div>
+
+        <div class="setting-row">
+          <div class="setting-row__label">
+            <div class="setting-row__title">Auto-scroll</div>
+            <div class="setting-row__desc">Rolar automaticamente para novas mensagens</div>
+          </div>
+          <div class="setting-row__control">
+            <label class="toggle">
+              <input type="checkbox" id="setAutoScroll" />
+              <span class="toggle__track"><span class="toggle__thumb"></span></span>
+            </label>
+          </div>
+        </div>
+
+        <div class="setting-row">
+          <div class="setting-row__label">
+            <div class="setting-row__title">Modo compacto</div>
+            <div class="setting-row__desc">Mensagens menores e mais densas</div>
+          </div>
+          <div class="setting-row__control">
+            <label class="toggle">
+              <input type="checkbox" id="setCompactMode" />
+              <span class="toggle__track"><span class="toggle__thumb"></span></span>
+            </label>
+          </div>
+        </div>
+
+        <div class="setting-row">
+          <div class="setting-row__label">
+            <div class="setting-row__title">Mostrar horário</div>
+            <div class="setting-row__desc">Exibe o horário de cada mensagem</div>
+          </div>
+          <div class="setting-row__control">
+            <label class="toggle">
+              <input type="checkbox" id="setShowTimestamps" />
+              <span class="toggle__track"><span class="toggle__thumb"></span></span>
+            </label>
+          </div>
+        </div>
+
+        <div class="setting-row">
+          <div class="setting-row__label">
+            <div class="setting-row__title">Tamanho da fonte</div>
+            <div class="setting-row__desc">Ajusta o tamanho das mensagens</div>
+          </div>
+          <div class="setting-row__control">
+            <select id="setFontSize" class="field-select">
+              <option value="small">Pequena</option>
+              <option value="medium">Média</option>
+              <option value="large">Grande</option>
+            </select>
+          </div>
+        </div>
+      </section>
+
+      <!-- SOM -->
+      <section class="setting-section">
+        <div class="setting-section__title">Som</div>
+
+        <div class="setting-row">
+          <div class="setting-row__label">
+            <div class="setting-row__title">Sons ativados</div>
+            <div class="setting-row__desc">Reproduzir bipes para eventos</div>
+          </div>
+          <div class="setting-row__control">
+            <label class="toggle">
+              <input type="checkbox" id="setSoundEnabled" />
+              <span class="toggle__track"><span class="toggle__thumb"></span></span>
+            </label>
+          </div>
+        </div>
+
+        <div class="setting-row">
+          <div class="setting-row__label">
+            <div class="setting-row__title">Volume</div>
+            <div class="setting-row__desc">Volume dos bipes de notificação</div>
+          </div>
+          <div class="setting-row__control">
+            <div class="range-wrap">
+              <input type="range" id="setSoundVolume" min="0" max="100" step="5" />
+              <span class="range-wrap__value" id="setSoundVolumeVal">50%</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="setting-row">
+          <div class="setting-row__label">
+            <div class="setting-row__title">Som em comentários</div>
+            <div class="setting-row__desc">Toca ao receber um comentário</div>
+          </div>
+          <div class="setting-row__control">
+            <label class="toggle">
+              <input type="checkbox" id="setSoundComment" />
+              <span class="toggle__track"><span class="toggle__thumb"></span></span>
+            </label>
+          </div>
+        </div>
+
+        <div class="setting-row">
+          <div class="setting-row__label">
+            <div class="setting-row__title">Som em presentes</div>
+            <div class="setting-row__desc">Toca ao receber um presente</div>
+          </div>
+          <div class="setting-row__control">
+            <label class="toggle">
+              <input type="checkbox" id="setSoundGift" />
+              <span class="toggle__track"><span class="toggle__thumb"></span></span>
+            </label>
+          </div>
+        </div>
+
+        <div class="setting-row">
+          <div class="setting-row__label">
+            <div class="setting-row__title">Som em seguidores/entradas</div>
+            <div class="setting-row__desc">Toca ao receber follow ou entrada</div>
+          </div>
+          <div class="setting-row__control">
+            <label class="toggle">
+              <input type="checkbox" id="setSoundSocial" />
+              <span class="toggle__track"><span class="toggle__thumb"></span></span>
+            </label>
+          </div>
+        </div>
+      </section>
+
+      <!-- AVANÇADO -->
+      <section class="setting-section">
+        <div class="setting-section__title">Avançado</div>
+
+        <div class="setting-row">
+          <div class="setting-row__label">
+            <div class="setting-row__title">Intervalo de retry</div>
+            <div class="setting-row__desc">Segundos entre tentativas quando offline</div>
+          </div>
+          <div class="setting-row__control">
+            <div class="range-wrap">
+              <input type="range" id="setRetryInterval" min="5" max="60" step="5" />
+              <span class="range-wrap__value" id="setRetryIntervalVal">15s</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="setting-row">
+          <div class="setting-row__label">
+            <div class="setting-row__title">Máximo de mensagens</div>
+            <div class="setting-row__desc">Limite de mensagens mantidas em memória</div>
+          </div>
+          <div class="setting-row__control">
+            <select id="setMaxMessages" class="field-select">
+              <option value="100">100</option>
+              <option value="300">300</option>
+              <option value="500">500</option>
+              <option value="1000">1.000</option>
+              <option value="2000">2.000</option>
+              <option value="5000">5.000</option>
+            </select>
+          </div>
+        </div>
+      </section>
+
+      <!-- SEGURANÇA -->
+      <section class="setting-section">
+        <div class="setting-section__title">Segurança</div>
+
+        <div class="setting-row">
+          <div class="setting-row__label">
+            <div class="setting-row__title" id="passwordStatus">Sem senha definida</div>
+            <div class="setting-row__desc">Protege o acesso às configurações com uma senha</div>
+          </div>
+          <div class="setting-row__control">
+            <button class="btn btn--primary" id="setPasswordBtn">Definir senha</button>
+          </div>
+        </div>
+
+        <div class="setting-row" id="removePasswordRow" style="display:none">
+          <div class="setting-row__label">
+            <div class="setting-row__title">Remover senha</div>
+            <div class="setting-row__desc">Desativa a proteção das configurações</div>
+          </div>
+          <div class="setting-row__control">
+            <button class="btn btn--danger" id="removePasswordBtn">Remover</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- DADOS -->
+      <section class="setting-section">
+        <div class="setting-section__title">Dados</div>
+
+        <div class="setting-row">
+          <div class="setting-row__label">
+            <div class="setting-row__title">Limpar histórico do chat</div>
+            <div class="setting-row__desc">Remove todas as mensagens, presentes e rankings</div>
+          </div>
+          <div class="setting-row__control">
+            <button class="btn btn--danger" id="clearHistoryBtn">Limpar</button>
+          </div>
+        </div>
+
+        <div class="setting-row">
+          <div class="setting-row__label">
+            <div class="setting-row__title">Restaurar padrões</div>
+            <div class="setting-row__desc">Volta todas as configurações ao padrão original</div>
+          </div>
+          <div class="setting-row__control">
+            <button class="btn btn--danger" id="resetSettingsBtn">Restaurar</button>
+          </div>
+        </div>
+      </section>
+    </div>
+    <div class="modal__footer">
+      <button class="btn" data-close="settings">Fechar</button>
+    </div>
+  </div>
+</div>
+
+<!-- =========================================================
+     DASHBOARD
+     ========================================================= -->
+<div id="dashboard" class="app">
+  <header class="header">
+    <div class="brand">
+      <div class="brand__logo">T</div>
+      <div>
+        <div class="brand__title">TikTok Live Chat</div>
+        <div class="brand__sub" id="streamerInfo">—</div>
+      </div>
+    </div>
+    <div class="header-right">
+      <div class="status" id="status">
+        <span class="status__dot"></span>
+        <span id="statusText">Conectando…</span>
+      </div>
+      <button class="icon-btn" id="settingsBtn" title="Configurações">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="3"/>
+          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+        </svg>
+      </button>
+      <button class="icon-btn" id="disconnectBtn" title="Desconectar">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/>
+          <polyline points="16 17 21 12 16 7"/>
+          <line x1="21" y1="12" x2="9" y2="12"/>
+        </svg>
+      </button>
+    </div>
+  </header>
+
+  <section class="stats">
+    <div class="stat">
+      <div class="stat__icon i-comment">💬</div>
+      <div><div class="stat__label">Comentários</div><div class="stat__value" id="statComments">0</div></div>
+    </div>
+    <div class="stat">
+      <div class="stat__icon i-gift">🎁</div>
+      <div><div class="stat__label">Presentes</div><div class="stat__value" id="statGifts">0</div></div>
+    </div>
+    <div class="stat">
+      <div class="stat__icon i-like">❤️</div>
+      <div><div class="stat__label">Curtidas</div><div class="stat__value" id="statLikes">0</div></div>
+    </div>
+    <div class="stat">
+      <div class="stat__icon i-view">👁</div>
+      <div><div class="stat__label">Espectadores</div><div class="stat__value" id="statViewers">0</div></div>
+    </div>
+  </section>
+
+  <main class="main">
+    <section class="panel">
+      <div class="panel__header">
+        <div class="panel__title"><span class="dot"></span> Feed da Live</div>
+        <div style="display:flex; gap:6px;">
+          <button class="chip active" id="btnAutoScroll">⬇ Auto</button>
+          <button class="chip active" id="btnSound">🔊 Som</button>
+          <button class="chip" id="btnClear">🗑 Limpar</button>
+        </div>
+      </div>
+
+      <div class="offline-banner" id="offlineBanner" style="display:none">
+        <div class="offline-banner__icon">⏳</div>
+        <div class="offline-banner__content">
+          <div class="offline-banner__title" id="offlineBannerTitle">Aguardando a live começar</div>
+          <div class="offline-banner__sub" id="offlineBannerSub">Tentando conectar automaticamente…</div>
+        </div>
+        <button class="offline-banner__retry" id="manualRetryBtn">🔄 Tentar agora</button>
+      </div>
+
+      <div class="toolbar">
+        <div class="search">
+          <input type="text" id="searchInput" placeholder="Buscar por usuário ou mensagem…" />
+        </div>
+        <button class="chip active" data-filter="comment">💬 <span class="cnt" id="cntComment">0</span></button>
+        <button class="chip active gift" data-filter="gift">🎁 <span class="cnt" id="cntGift">0</span></button>
+        <button class="chip active" data-filter="like">❤️ <span class="cnt" id="cntLike">0</span></button>
+        <button class="chip active" data-filter="member">👤 <span class="cnt" id="cntMember">0</span></button>
+        <button class="chip active" data-filter="follow">➕ <span class="cnt" id="cntFollow">0</span></button>
+      </div>
+
+      <div class="feed" id="feed">
+        <div class="empty" id="emptyState">
+          <div class="empty__icon">📡</div>
+          <div class="empty__text">Aguardando eventos da live…</div>
+        </div>
+      </div>
+    </section>
+
+    <aside class="side">
+      <div class="side-panel">
+        <div class="panel__header">
+          <div class="panel__title"><span class="dot" style="background:var(--accent-2)"></span> Presentes Recentes</div>
+        </div>
+        <div class="side-list" id="giftList">
+          <div class="side-empty">Nenhum presente ainda 🎁</div>
+        </div>
+      </div>
+      <div class="side-panel">
+        <div class="panel__header">
+          <div class="panel__title"><span class="dot"></span> Top Presenteadores</div>
+        </div>
+        <div class="side-list" id="topList">
+          <div class="side-empty">Ranking vazio 🏆</div>
+        </div>
+      </div>
+    </aside>
+  </main>
+</div>
+
+<script src="/socket.io/socket.io.js"></script>
+<script>
+(function () {
+  'use strict';
+
+  const $ = (id) => document.getElementById(id);
+
+  /* =========================================================
+     CONFIGURAÇÕES PADRÃO
+     ========================================================= */
+  const DEFAULT_SETTINGS = {
+    defaultUsername: '',
+    autoScroll: true,
+    compactMode: false,
+    showTimestamps: true,
+    fontSize: 'medium',
+    soundEnabled: true,
+    soundVolume: 50,
+    soundComment: true,
+    soundGift: true,
+    soundSocial: true,
+    retryInterval: 15,
+    maxMessages: 500
+  };
+
+  /* =========================================================
+     ESTADO GLOBAL
+     ========================================================= */
+  const state = {
+    settings: { ...DEFAULT_SETTINGS },
+    isConnected: false,
+    isWaitingForLive: false,
+    currentUsername: '',
+    filters: new Set(['comment', 'gift', 'like', 'member', 'follow', 'share']),
+    autoScroll: true,
+    soundEnabled: true,
+    searchTerm: '',
+    messages: [],
+    counts: { comment:0, gift:0, like:0, member:0, follow:0, share:0 },
+    totalComments: 0,
+    totalGifts: 0,
+    totalLikes: 0,
+    totalViewers: 0,
+    topUsers: new Map(),
+    giftHistory: []
+  };
+
+  const MAX_GIFT_HISTORY = 30;
+  const RETRY_INTERVAL_SEC = () => state.settings.retryInterval;
+  const MAX_MESSAGES = () => state.settings.maxMessages;
+
+  /* =========================================================
+     CARREGAR / SALVAR CONFIGURAÇÕES
+     ========================================================= */
+  function loadSettings() {
+    try {
+      const saved = localStorage.getItem('tiktok_settings');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        state.settings = { ...DEFAULT_SETTINGS, ...parsed };
+      } else {
+        state.settings = { ...DEFAULT_SETTINGS };
+      }
+    } catch (e) {
+      state.settings = { ...DEFAULT_SETTINGS };
+    }
+  }
+
+  function saveSettings() {
+    try {
+      localStorage.setItem('tiktok_settings', JSON.stringify(state.settings));
+    } catch (e) {}
+  }
+
+  function applySettings() {
+    const s = state.settings;
+
+    // Auto-scroll
+    state.autoScroll = s.autoScroll;
+    $('btnAutoScroll').classList.toggle('active', state.autoScroll);
+
+    // Compact mode
+    document.body.classList.toggle('compact', s.compactMode);
+
+    // Timestamps
+    document.body.classList.toggle('hide-timestamps', !s.showTimestamps);
+
+    // Font size
+    document.body.classList.remove('font-small', 'font-medium', 'font-large');
+    document.body.classList.add('font-' + s.fontSize);
+
+    // Sound
+    state.soundEnabled = s.soundEnabled;
+    $('btnSound').classList.toggle('active', state.soundEnabled);
+
+    // Default username (só preenche se estiver vazio)
+    const input = $('usernameInput');
+    if (input && !input.value && s.defaultUsername) {
+      input.value = s.defaultUsername;
+    }
+
+    // Retry interval - se estiver rodando retry loop, reinicia
+    if (state.isWaitingForLive) {
+      startRetryLoop();
+    }
+  }
+
+  /* =========================================================
+     SOCKET.IO
+     ========================================================= */
+  const socket = io();
+
+  socket.on('connect', () => console.log('Socket conectado'));
+  socket.on('disconnect', () => {
+    if (state.isConnected) {
+      setStatus('offline', 'Reconectando…');
+      showToast('Conexão perdida. Tentando reconectar…', 'warning');
+    }
+  });
+  socket.on('reconnect', () => {
+    if (state.isConnected && !state.isWaitingForLive) {
+      setStatus('live', '● AO VIVO');
+      showToast('Reconectado!', 'success');
+    }
+  });
+
+  socket.on('streamerInfo', (info) => {
+    if (!state.isConnected || !info) return;
+    if (info.uniqueId) {
+      state.currentUsername = info.uniqueId;
+      $('streamerInfo').textContent = `@${info.uniqueId} — ao vivo`;
+      setStatus('live', '● AO VIVO');
+      if (state.isWaitingForLive) {
+        stopRetryLoop();
+        updateOfflineBanner(false);
+        showToast(`🎉 Live detectada! Conectado a @${info.uniqueId}`, 'success');
+      }
+    }
+  });
+
+  socket.on('statistic', (data) => {
+    if (!state.isConnected || !data) return;
+    if (typeof data.viewerCount === 'number') {
+      state.totalViewers = data.viewerCount;
+      animateValue($('statViewers'), data.viewerCount);
+    }
+  });
+
+  socket.on('tiktokEvent', (data) => {
+    if (!state.isConnected || !data) return;
+    if (typeof data.viewerCount === 'number') {
+      state.totalViewers = data.viewerCount;
+      animateValue($('statViewers'), data.viewerCount);
+    }
+    if (data.type) handleEvent(data);
+  });
+
+  socket.on('streamEnd', () => {
+    if (!state.isConnected) return;
+    setStatus('offline', 'Live encerrada');
+    showToast('Live encerrada. Aguardando retorno…', 'warning');
+    state.isWaitingForLive = true;
+    updateOfflineBanner(true, null, 'Live encerrada. Tentando reconectar quando voltar.');
+    startRetryLoop();
+  });
+
+  ['comment','gift','like','member','follow','share'].forEach((evt) => {
+    socket.on(evt, (data) => {
+      if (!state.isConnected || !data) return;
+      handleEvent({ type: evt, ...data });
+    });
+  });
+
+  /* =========================================================
+     START SCREEN — CONEXÃO
+     ========================================================= */
+  const startScreen    = $('startScreen');
+  const dashboard      = $('dashboard');
+  const connectForm    = $('connectForm');
+  const usernameInput  = $('usernameInput');
+  const inputGroup     = $('inputGroup');
+  const errorBox       = $('errorBox');
+  const connectBtn     = $('connectBtn');
+  const loadingOverlay = $('loadingOverlay');
+
+  // Pré-preenche com último username usado, ou default das configurações
+  const savedUser = localStorage.getItem('tiktok_last_username');
+  if (savedUser) usernameInput.value = savedUser;
+  else if (state.settings.defaultUsername) usernameInput.value = state.settings.defaultUsername;
+
+  usernameInput.addEventListener('input', () => {
+    const cleaned = usernameInput.value.replace(/^@+/, '').replace(/\s+/g, '');
+    if (cleaned !== usernameInput.value) {
+      const pos = usernameInput.selectionStart - (usernameInput.value.length - cleaned.length);
+      usernameInput.value = cleaned;
+      usernameInput.setSelectionRange(pos, pos);
+    }
+    clearError();
+  });
+
+  connectForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const username = usernameInput.value.trim().replace(/^@+/, '');
+
+    if (!username) { showError('Digite o nome de usuário do seu canal.'); usernameInput.focus(); return; }
+    if (!/^[a-zA-Z0-9._]+$/.test(username)) {
+      showError('Nome de usuário inválido. Use apenas letras, números, pontos e underlines.');
+      return;
+    }
+
+    clearError();
+    showLoading(`Conectando a @${username}…`, 'Verificando se a live está ativa…');
+
+    let res, data = {};
+    try {
+      res = await fetch('/connect', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ uniqueId: username })
+      });
+      try { data = await res.json(); } catch (_) {}
+    } catch (networkErr) {
+      hideLoading();
+      showError('Não foi possível conectar ao servidor. Verifique se o backend está rodando (node server.js).');
+      return;
+    }
+
+    if (res.ok && data.isConnected !== false) {
+      state.isConnected = true;
+      state.currentUsername = username;
+      state.isWaitingForLive = false;
+      localStorage.setItem('tiktok_last_username', username);
+      hideLoading();
+      showDashboard(username);
+      setStatus('live', '● AO VIVO');
+      showToast(`Conectado a @${username}`, 'success');
+      return;
+    }
+
+    const errMsg = (data.error || data.message || '').toLowerCase();
+    const isNotFound = /not found|does not exist|invalid user|unknown user|could not find|no such user|valid uniqueid/.test(errMsg);
+
+    if (isNotFound) {
+      hideLoading();
+      showError(`Usuário @${username} não encontrado. Verifique o @ e tente novamente.`);
+      inputGroup.classList.add('error');
+      return;
+    }
+
+    state.isConnected = true;
+    state.currentUsername = username;
+    state.isWaitingForLive = true;
+    localStorage.setItem('tiktok_last_username', username);
+    hideLoading();
+    showDashboard(username);
+    setStatus('waiting', 'Aguardando live…');
+    $('streamerInfo').textContent = `@${username} — offline`;
+    updateOfflineBanner(true);
+    showToast(`@${username} não está ao vivo. Vou conectar automaticamente quando a live começar.`, 'warning');
+    updateEmptyState();
+    startRetryLoop();
+  });
+
+  function showError(msg) {
+    errorBox.textContent = msg;
+    errorBox.classList.add('visible');
+    inputGroup.classList.add('error');
+    connectBtn.disabled = false;
+  }
+  function clearError() {
+    errorBox.classList.remove('visible');
+    inputGroup.classList.remove('error');
+  }
+  function showLoading(text, sub) {
+    loadingOverlay.classList.add('active');
+    if (text) $('loadingText').textContent = text;
+    $('loadingSub').textContent = sub || '';
+    connectBtn.disabled = true;
+  }
+  function hideLoading() {
+    loadingOverlay.classList.remove('active');
+    connectBtn.disabled = false;
+  }
+  function showDashboard(username) {
+    startScreen.classList.add('hidden');
+    dashboard.classList.add('active');
+    $('streamerInfo').textContent = `@${username} — conectando…`;
+  }
+
+  /* =========================================================
+     DISCONNECT
+     ========================================================= */
+  $('disconnectBtn').addEventListener('click', async () => {
+    const msg = state.isWaitingForLive
+      ? 'Cancelar espera e voltar à tela inicial?'
+      : 'Desconectar da live e voltar à tela inicial?';
+    if (!confirm(msg)) return;
+
+    stopRetryLoop();
+    try { await fetch('/disconnect', { method: 'GET' }); } catch (_) {
+      try { await fetch('/disconnect', { method: 'POST' }); } catch (__) {}
+    }
+    location.reload();
+  });
+
+  /* =========================================================
+     RETRY LOOP
+     ========================================================= */
+  let retryTimer = null;
+  let retryCountdownInterval = null;
+  let retryCountdown = 15;
+
+  function startRetryLoop() {
+    stopRetryLoop();
+    state.isWaitingForLive = true;
+    retryCountdown = RETRY_INTERVAL_SEC();
+    updateOfflineBanner(true, retryCountdown);
+
+    retryCountdownInterval = setInterval(() => {
+      retryCountdown--;
+      if (retryCountdown < 0) retryCountdown = RETRY_INTERVAL_SEC();
+      updateOfflineBanner(null, retryCountdown);
+    }, 1000);
+
+    retryTimer = setInterval(() => attemptReconnect(true), RETRY_INTERVAL_SEC() * 1000);
+  }
+
+  function stopRetryLoop() {
+    if (retryTimer) { clearInterval(retryTimer); retryTimer = null; }
+    if (retryCountdownInterval) { clearInterval(retryCountdownInterval); retryCountdownInterval = null; }
+    state.isWaitingForLive = false;
+  }
+
+  async function attemptReconnect(silent) {
+    if (!state.currentUsername || !state.isWaitingForLive) return false;
+    try {
+      const res = await fetch('/connect', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ uniqueId: state.currentUsername })
+      });
+      let data = {};
+      try { data = await res.json(); } catch (_) {}
+
+      if (res.ok && data.isConnected !== false) {
+        stopRetryLoop();
+        updateOfflineBanner(false);
+        setStatus('live', '● AO VIVO');
+        $('streamerInfo').textContent = `@${state.currentUsername} — ao vivo`;
+        if (!silent) showToast(`🎉 Live detectada! Conectado a @${state.currentUsername}`, 'success');
+        else showToast(`🎉 @${state.currentUsername} entrou ao vivo!`, 'success');
+        return true;
+      }
+    } catch (_) {}
+    return false;
+  }
+
+  function updateOfflineBanner(show, countdown, customSub) {
+    const banner = $('offlineBanner');
+    if (show === false) { banner.style.display = 'none'; return; }
+    banner.style.display = 'flex';
+    $('offlineBannerTitle').textContent = `Aguardando @${state.currentUsername} entrar ao vivo`;
+    if (customSub) $('offlineBannerSub').textContent = customSub;
+    else if (countdown !== undefined && countdown !== null)
+      $('offlineBannerSub').textContent = `Próxima tentativa em ${countdown}s`;
+    else $('offlineBannerSub').textContent = 'Tentando conectar automaticamente…';
+  }
+
+  $('manualRetryBtn').addEventListener('click', async () => {
+    const btn = $('manualRetryBtn');
+    btn.disabled = true;
+    btn.textContent = '🔄 Tentando…';
+    retryCountdown = RETRY_INTERVAL_SEC();
+    updateOfflineBanner(true, retryCountdown);
+    const ok = await attemptReconnect(false);
+    btn.disabled = false;
+    btn.textContent = '🔄 Tentar agora';
+    if (!ok) showToast('Ainda offline. Continuo tentando automaticamente.', 'warning');
+  });
+
+  /* =========================================================
+     HANDLER DE EVENTOS
+     ========================================================= */
+  function handleEvent(data) {
+    const type = (data.type || '').toLowerCase();
+    const user = normalizeUser(data.user || {});
+    const timestamp = data.timestamp || Date.now();
+
+    const statusEl = $('status');
+    if (!statusEl.classList.contains('is-live')) {
+      setStatus('live', '● AO VIVO');
+      if (state.isWaitingForLive) {
+        stopRetryLoop();
+        updateOfflineBanner(false);
+      }
+    }
+
+    state.counts[type] = (state.counts[type] || 0) + 1;
+
+    if (type === 'comment') {
+      state.totalComments++;
+      animateValue($('statComments'), state.totalComments);
+    } else if (type === 'gift') {
+      state.totalGifts++;
+      animateValue($('statGifts'), state.totalGifts);
+      handleGift(data, user, timestamp);
+    } else if (type === 'like') {
+      state.totalLikes++;
+      animateValue($('statLikes'), state.totalLikes);
+    }
+
+    const msg = buildMessage(type, data, user, timestamp);
+    state.messages.push(msg);
+    while (state.messages.length > MAX_MESSAGES()) state.messages.shift();
+
+    if (shouldShow(msg)) appendMessage(msg);
+    updateChipCounters();
+    if (state.soundEnabled) playSound(type);
+  }
+
+  function normalizeUser(u) {
+    return {
+      id: u.id || u.uniqueId || u.userId || `anon-${Math.random().toString(36).slice(2, 9)}`,
+      uniqueId: u.uniqueId || u.username || 'anon',
+      nickname: u.nickname || u.uniqueId || 'Anônimo',
+      avatar: u.profilePictureUrl || u.avatarThumb || u.avatar || null
+    };
+  }
+
+  function buildMessage(type, data, user, timestamp) {
+    let text = '';
+    let extra = {};
+    switch (type) {
+      case 'comment': text = data.comment || ''; break;
+      case 'gift': {
+        extra.gift = data.gift || data.giftInfo || {};
+        extra.repeatCount = data.repeatCount || 1;
+        const g = extra.gift;
+        extra.diamonds = (g.diamondCount || g.diamond_count || 0) * extra.repeatCount;
+        break;
+      }
+      case 'like': extra.likeCount = data.likeCount || 1; break;
+      case 'member': text = 'entrou na live'; break;
+      case 'follow': text = 'seguiu o canal'; break;
+      case 'share': text = 'compartilhou a live'; break;
+    }
+    return { type, user, text, timestamp, ...extra };
+  }
+
+  function handleGift(data, user, timestamp) {
+    const gift = data.gift || data.giftInfo || {};
+    const repeat = data.repeatCount || 1;
+    const diamonds = (gift.diamondCount || gift.diamond_count || 0) * repeat;
+
+    state.giftHistory.unshift({
+      user,
+      gift: {
+        name: gift.name || gift.giftName || 'Presente',
+        image: gift.image || gift.imageUrl || null,
+        diamonds: gift.diamondCount || gift.diamond_count || 0
+      },
+      repeat,
+      totalDiamonds: diamonds,
+      timestamp
+    });
+    if (state.giftHistory.length > MAX_GIFT_HISTORY) state.giftHistory.pop();
+    renderGifts();
+
+    if (diamonds > 0) {
+      const prev = state.topUsers.get(user.id) || { name: user.nickname, avatar: user.avatar, diamonds: 0 };
+      prev.diamonds += diamonds;
+      prev.name = user.nickname;
+      prev.avatar = user.avatar || prev.avatar;
+      state.topUsers.set(user.id, prev);
+      renderTopUsers();
+    }
+  }
+
+  /* =========================================================
+     RENDERIZAÇÃO
+     ========================================================= */
+  function shouldShow(msg) {
+    if (!state.filters.has(msg.type)) return false;
+    if (state.searchTerm) {
+      const q = state.searchTerm.toLowerCase();
+      const inName = (msg.user.nickname + ' ' + msg.user.uniqueId).toLowerCase().includes(q);
+      const inText = (msg.text || '').toLowerCase().includes(q);
+      if (!inName && !inText) return false;
+    }
+    return true;
+  }
+
+  function updateEmptyState() {
+    const feed = $('feed');
+    if (state.messages.length > 0) return;
+    if (state.isWaitingForLive) {
+      feed.innerHTML = `<div class="empty" id="emptyState"><div class="empty__icon">⏳</div><div class="empty__text"><strong>@${state.currentUsername} está offline no momento</strong><br>Assim que a live começar, os comentários aparecerão aqui automaticamente.</div></div>`;
+    } else {
+      feed.innerHTML = `<div class="empty" id="emptyState"><div class="empty__icon">📡</div><div class="empty__text">Aguardando eventos da live…</div></div>`;
+    }
+  }
+
+  function appendMessage(msg) {
+    const feed = $('feed');
+    const empty = $('emptyState');
+    if (empty) empty.remove();
+    feed.appendChild(renderMessage(msg));
+    while (feed.children.length > MAX_MESSAGES()) feed.removeChild(feed.firstChild);
+    if (state.autoScroll) feed.scrollTop = feed.scrollHeight;
+  }
+
+  function renderMessage(msg) {
+    const el = document.createElement('div');
+    el.className = `msg msg--${msg.type}`;
+    el.dataset.type = msg.type;
+
+    const avatar = document.createElement('img');
+    avatar.className = 'msg__avatar';
+    avatar.alt = '';
+    avatar.loading = 'lazy';
+    avatar.src = msg.user.avatar || avatarFallback(msg.user.nickname);
+    avatar.onerror = () => { avatar.src = avatarFallback(msg.user.nickname); };
+
+    const content = document.createElement('div');
+    content.className = 'msg__content';
+
+    const header = document.createElement('div');
+    header.className = 'msg__header';
+
+    const name = document.createElement('span');
+    name.className = 'msg__name';
+    name.textContent = msg.user.nickname;
+    name.title = `@${msg.user.uniqueId}`;
+    header.appendChild(name);
+
+    if (msg.type !== 'comment') {
+      const badge = document.createElement('span');
+      badge.className = `msg__badge badge--${msg.type}`;
+      badge.textContent = {
+        gift: '🎁 Presente', like: '❤️ Curtiu', member: '👤 Entrou',
+        follow: '➕ Seguiu', share: '🔗 Compartilhou'
+      }[msg.type] || msg.type;
+      header.appendChild(badge);
+    }
+
+    const time = document.createElement('span');
+    time.className = 'msg__time';
+    time.textContent = formatTime(msg.timestamp);
+    header.appendChild(time);
+
+    const body = document.createElement('div');
+    body.className = 'msg__body';
+
+    if (msg.type === 'comment') {
+      body.textContent = msg.text;
+    } else if (msg.type === 'gift') {
+      const g = msg.gift || {};
+      body.appendChild(document.createTextNode('enviou '));
+      if (g.image) {
+        const img = document.createElement('img');
+        img.className = 'gift-icon';
+        img.src = g.image;
+        img.alt = g.name || 'gift';
+        img.onerror = () => { img.replaceWith(document.createTextNode(g.name || '🎁')); };
+        body.appendChild(img);
+      }
+      body.appendChild(document.createTextNode(g.name || 'um presente'));
+      if (msg.repeatCount > 1) {
+        const c = document.createElement('span');
+        c.className = 'gift-count';
+        c.textContent = `x${msg.repeatCount}`;
+        body.appendChild(c);
+      }
+      if (msg.diamonds > 0) body.appendChild(document.createTextNode(` • 💎 ${msg.diamonds}`));
+    } else {
+      body.textContent = msg.text || msg.user.nickname;
+    }
+
+    content.appendChild(header);
+    content.appendChild(body);
+    el.appendChild(avatar);
+    el.appendChild(content);
+    return el;
+  }
+
+  function rerenderFeed() {
+    const feed = $('feed');
+    feed.innerHTML = '';
+    const visible = state.messages.filter(shouldShow);
+    if (visible.length === 0) { updateEmptyState(); return; }
+    const frag = document.createDocumentFragment();
+    visible.forEach(m => frag.appendChild(renderMessage(m)));
+    feed.appendChild(frag);
+    if (state.autoScroll) feed.scrollTop = feed.scrollHeight;
+  }
+
+  function renderGifts() {
+    const list = $('giftList');
+    if (state.giftHistory.length === 0) {
+      list.innerHTML = '<div class="side-empty">Nenhum presente ainda 🎁</div>';
+      return;
+    }
+    list.innerHTML = '';
+    const frag = document.createDocumentFragment();
+    state.giftHistory.forEach(g => {
+      const item = document.createElement('div');
+      item.className = 'gift-item';
+      const imgWrap = document.createElement('div');
+      imgWrap.className = 'gift-item__img';
+      if (g.gift.image) {
+        const img = document.createElement('img');
+        img.src = g.gift.image;
+        img.alt = g.gift.name;
+        img.onerror = () => { imgWrap.textContent = '🎁'; };
+        imgWrap.appendChild(img);
+      } else imgWrap.textContent = '🎁';
+
+      const info = document.createElement('div');
+      info.className = 'gift-item__info';
+      const u = document.createElement('div');
+      u.className = 'gift-item__user';
+      u.textContent = g.user.nickname;
+      const meta = document.createElement('div');
+      meta.className = 'gift-item__meta';
+      meta.textContent = `${g.gift.name}${g.repeat > 1 ? ` ×${g.repeat}` : ''}`;
+      info.appendChild(u); info.appendChild(meta);
+
+      const dia = document.createElement('div');
+      dia.className = 'gift-item__diamonds';
+      dia.textContent = `💎 ${g.totalDiamonds}`;
+
+      item.appendChild(imgWrap); item.appendChild(info); item.appendChild(dia);
+      frag.appendChild(item);
+    });
+    list.appendChild(frag);
+  }
+
+  function renderTopUsers() {
+    const list = $('topList');
+    const sorted = Array.from(state.topUsers.entries())
+      .map(([id, u]) => ({ id, ...u }))
+      .sort((a, b) => b.diamonds - a.diamonds)
+      .slice(0, 10);
+    if (sorted.length === 0) { list.innerHTML = '<div class="side-empty">Ranking vazio 🏆</div>'; return; }
+    list.innerHTML = '';
+    const frag = document.createDocumentFragment();
+    sorted.forEach((u, idx) => {
+      const item = document.createElement('div');
+      item.className = 'top-item';
+      const rank = document.createElement('div');
+      rank.className = 'top-item__rank' + (idx < 3 ? ` r${idx + 1}` : '');
+      rank.textContent = idx + 1;
+      const avatar = document.createElement('img');
+      avatar.className = 'top-item__avatar';
+      avatar.src = u.avatar || avatarFallback(u.name);
+      avatar.alt = '';
+      avatar.onerror = () => { avatar.src = avatarFallback(u.name); };
+      const name = document.createElement('div');
+      name.className = 'top-item__name';
+      name.textContent = u.name;
+      const dia = document.createElement('div');
+      dia.className = 'top-item__diamonds';
+      dia.textContent = `💎 ${u.diamonds.toLocaleString('pt-BR')}`;
+      item.appendChild(rank); item.appendChild(avatar); item.appendChild(name); item.appendChild(dia);
+      frag.appendChild(item);
+    });
+    list.appendChild(frag);
+  }
+
+  /* =========================================================
+     HELPERS
+     ========================================================= */
+  function setStatus(cls, text) {
+    const status = $('status');
+    status.classList.remove('is-live', 'is-offline', 'is-waiting');
+    if (cls === 'live') status.classList.add('is-live');
+    else if (cls === 'offline') status.classList.add('is-offline');
+    else if (cls === 'waiting') status.classList.add('is-waiting');
+    $('statusText').textContent = text;
+  }
+
+  function animateValue(el, value) {
+    const from = parseInt(el.textContent.replace(/\D/g, '')) || 0;
+    const to = value;
+    if (from === to) return;
+    const duration = 400;
+    const start = performance.now();
+    const isBig = to >= 1000;
+    function tick(now) {
+      const p = Math.min(1, (now - start) / duration);
+      const eased = 1 - Math.pow(1 - p, 3);
+      const cur = Math.round(from + (to - from) * eased);
+      el.textContent = isBig ? cur.toLocaleString('pt-BR') : cur;
+      if (p < 1) requestAnimationFrame(tick);
+    }
+    requestAnimationFrame(tick);
+  }
+
+  function formatTime(ts) {
+    return new Date(ts).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  }
+
+  function avatarFallback(name) {
+    const letter = (name || '?').trim().charAt(0).toUpperCase() || '?';
+    const colors = ['#25f4ee', '#fe2c55', '#a855f7', '#22c55e', '#f59e0b', '#3b82f6'];
+    const color = colors[letter.charCodeAt(0) % colors.length];
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" fill="${color}"/><text x="50%" y="50%" dy=".35em" text-anchor="middle" font-family="Arial" font-size="32" font-weight="700" fill="#000">${letter}</text></svg>`;
+    return 'data:image/svg+xml;utf8,' + encodeURIComponent(svg);
+  }
+
+  function updateChipCounters() {
+    $('cntComment').textContent = state.counts.comment || 0;
+    $('cntGift').textContent    = state.counts.gift    || 0;
+    $('cntLike').textContent    = state.counts.like    || 0;
+    $('cntMember').textContent  = state.counts.member  || 0;
+    $('cntFollow').textContent  = state.counts.follow  || 0;
+  }
+
+  function showToast(message, type = 'info') {
+    const container = $('toastContainer');
+    const toast = document.createElement('div');
+    toast.className = `toast toast--${type}`;
+    toast.textContent = message;
+    container.appendChild(toast);
+    requestAnimationFrame(() => toast.classList.add('show'));
+    setTimeout(() => {
+      toast.classList.remove('show');
+      setTimeout(() => toast.remove(), 350);
+    }, 3500);
+  }
+
+  /* =========================================================
+     SONS
+     ========================================================= */
+  let audioCtx = null;
+  function playSound(type) {
+    if (type === 'like') return;
+    const s = state.settings;
+    // Checa se o tipo de evento tem som habilitado
+    if (type === 'comment' && !s.soundComment) return;
+    if (type === 'gift' && !s.soundGift) return;
+    if ((type === 'follow' || type === 'member') && !s.soundSocial) return;
+    if (s.soundVolume <= 0) return;
+
+    try {
+      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+      const now = audioCtx.currentTime;
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.connect(gain); gain.connect(audioCtx.destination);
+      const vol = s.soundVolume / 100;
+
+      if (type === 'gift') {
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(660, now);
+        osc.frequency.setValueAtTime(880, now + 0.08);
+        osc.frequency.setValueAtTime(1320, now + 0.16);
+        gain.gain.setValueAtTime(0.15 * vol, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.4);
+        osc.start(now); osc.stop(now + 0.4);
+      } else if (type === 'comment') {
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(880, now);
+        gain.gain.setValueAtTime(0.05 * vol, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+        osc.start(now); osc.stop(now + 0.12);
+      } else if (type === 'follow' || type === 'member') {
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(520, now);
+        gain.gain.setValueAtTime(0.08 * vol, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
+        osc.start(now); osc.stop(now + 0.2);
+      }
+    } catch (e) {}
+  }
+
+  /* =========================================================
+     SISTEMA DE SENHA
+     ========================================================= */
+  function simpleHash(str) {
+    let hash = 0;
+    for (let i = 0; i < str.length; i++) {
+      hash = ((hash << 5) - hash) + str.charCodeAt(i);
+      hash = hash & hash;
+    }
+    return Math.abs(hash).toString(36);
+  }
+
+  function hasPassword() {
+    return !!localStorage.getItem('tiktok_settings_password');
+  }
+
+  function setPassword(pw) {
+    localStorage.setItem('tiktok_settings_password', simpleHash(pw));
+  }
+
+  function checkPassword(pw) {
+    const stored = localStorage.getItem('tiktok_settings_password');
+    return stored && stored === simpleHash(pw);
+  }
+
+  function removePassword() {
+    localStorage.removeItem('tiktok_settings_password');
+  }
+
+  /* =========================================================
+     MODAIS
+     ========================================================= */
+  function openModal(id) {
+    $(id + 'Overlay').classList.add('active');
+    if (id === 'login') {
+      setTimeout(() => $('loginPassword').focus(), 100);
+    }
+  }
+  function closeModal(id) {
+    $(id + 'Overlay').classList.remove('active');
+    if (id === 'login') {
+      $('loginPassword').value = '';
+      $('loginError').classList.remove('visible');
+    }
+  }
+
+  // Fechar clicando fora ou no X
+  document.querySelectorAll('[data-close]').forEach(btn => {
+    btn.addEventListener('click', () => closeModal(btn.dataset.close));
+  });
+  ['loginOverlay', 'settingsOverlay'].forEach(id => {
+    $(id).addEventListener('click', (e) => {
+      if (e.target.id === id) closeModal(id.replace('Overlay', ''));
+    });
+  });
+
+  /* =========================================================
+     ABRIR CONFIGURAÇÕES (com verificação de senha)
+     ========================================================= */
+  $('settingsBtn').addEventListener('click', () => {
+    if (hasPassword()) {
+      openModal('login');
+    } else {
+      openSettings();
+    }
+  });
+
+  // Login
+  $('loginBtn').addEventListener('click', attemptLogin);
+  $('loginPassword').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') attemptLogin();
+  });
+
+  function attemptLogin() {
+    const pw = $('loginPassword').value;
+    if (checkPassword(pw)) {
+      closeModal('login');
+      openSettings();
+    } else {
+      const err = $('loginError');
+      err.textContent = 'Senha incorreta. Tente novamente.';
+      err.classList.add('visible');
+      $('loginPassword').select();
+    }
+  }
+
+  /* =========================================================
+     PAINEL DE CONFIGURAÇÕES
+     ========================================================= */
+  function openSettings() {
+    loadSettingsIntoUI();
+    updatePasswordUI();
+    openModal('settings');
+  }
+
+  function loadSettingsIntoUI() {
+    const s = state.settings;
+    $('setDefaultUsername').value = s.defaultUsername || '';
+    $('setAutoScroll').checked = s.autoScroll;
+    $('setCompactMode').checked = s.compactMode;
+    $('setShowTimestamps').checked = s.showTimestamps;
+    $('setFontSize').value = s.fontSize;
+    $('setSoundEnabled').checked = s.soundEnabled;
+    $('setSoundVolume').value = s.soundVolume;
+    $('setSoundVolumeVal').textContent = s.soundVolume + '%';
+    $('setSoundComment').checked = s.soundComment;
+    $('setSoundGift').checked = s.soundGift;
+    $('setSoundSocial').checked = s.soundSocial;
+    $('setRetryInterval').value = s.retryInterval;
+    $('setRetryIntervalVal').textContent = s.retryInterval + 's';
+    $('setMaxMessages').value = s.maxMessages;
+  }
+
+  function updatePasswordUI() {
+    const has = hasPassword();
+    $('passwordStatus').textContent = has ? '✅ Senha ativa' : 'Sem senha definida';
+    $('setPasswordBtn').textContent = has ? 'Alterar senha' : 'Definir senha';
+    $('removePasswordRow').style.display = has ? 'flex' : 'none';
+  }
+
+  /* =========================================================
+     LISTENERS DE CONFIGURAÇÕES
+     ========================================================= */
+  $('setDefaultUsername').addEventListener('input', (e) => {
+    state.settings.defaultUsername = e.target.value.replace(/^@+/, '').trim();
+    saveSettings();
+  });
+
+  $('setAutoScroll').addEventListener('change', (e) => {
+    state.settings.autoScroll = e.target.checked;
+    saveSettings();
+    applySettings();
+  });
+
+  $('setCompactMode').addEventListener('change', (e) => {
+    state.settings.compactMode = e.target.checked;
+    saveSettings();
+    applySettings();
+  });
+
+  $('setShowTimestamps').addEventListener('change', (e) => {
+    state.settings.showTimestamps = e.target.checked;
+    saveSettings();
+    applySettings();
+  });
+
+  $('setFontSize').addEventListener('change', (e) => {
+    state.settings.fontSize = e.target.value;
+    saveSettings();
+    applySettings();
+  });
+
+  $('setSoundEnabled').addEventListener('change', (e) => {
+    state.settings.soundEnabled = e.target.checked;
+    saveSettings();
+    applySettings();
+  });
+
+  $('setSoundVolume').addEventListener('input', (e) => {
+    state.settings.soundVolume = parseInt(e.target.value);
+    $('setSoundVolumeVal').textContent = e.target.value + '%';
+    saveSettings();
+  });
+
+  $('setSoundComment').addEventListener('change', (e) => {
+    state.settings.soundComment = e.target.checked;
+    saveSettings();
+  });
+
+  $('setSoundGift').addEventListener('change', (e) => {
+    state.settings.soundGift = e.target.checked;
+    saveSettings();
+  });
+
+  $('setSoundSocial').addEventListener('change', (e) => {
+    state.settings.soundSocial = e.target.checked;
+    saveSettings();
+  });
+
+  $('setRetryInterval').addEventListener('input', (e) => {
+    state.settings.retryInterval = parseInt(e.target.value);
+    $('setRetryIntervalVal').textContent = e.target.value + 's';
+    saveSettings();
+  });
+
+  $('setRetryInterval').addEventListener('change', () => {
+    // Reinicia loop se estiver esperando
+    if (state.isWaitingForLive) startRetryLoop();
+  });
+
+  $('setMaxMessages').addEventListener('change', (e) => {
+    state.settings.maxMessages = parseInt(e.target.value);
+    saveSettings();
+  });
+
+  /* =========================================================
+     GERENCIAR SENHA
+     ========================================================= */
+  $('setPasswordBtn').addEventListener('click', () => {
+    const has = hasPassword();
+    const msg = has
+      ? 'Digite a NOVA senha (mínimo 4 caracteres):'
+      : 'Digite a senha para proteger as configurações (mínimo 4 caracteres):';
+    const pw = prompt(msg);
+    if (pw === null) return;
+    if (pw.length < 4) {
+      showToast('A senha deve ter pelo menos 4 caracteres.', 'error');
+      return;
+    }
+    setPassword(pw);
+    updatePasswordUI();
+    showToast(has ? 'Senha alterada com sucesso!' : 'Senha definida! Configurações protegidas.', 'success');
+  });
+
+  $('removePasswordBtn').addEventListener('click', () => {
+    if (!confirm('Remover a senha? As configurações voltarão a ficar acessíveis sem login.')) return;
+    removePassword();
+    updatePasswordUI();
+    showToast('Senha removida. Configurações desprotegidas.', 'success');
+  });
+
+  /* =========================================================
+     LIMPAR HISTÓRICO / RESETAR PADRÕES
+     ========================================================= */
+  $('clearHistoryBtn').addEventListener('click', () => {
+    if (!confirm('Limpar todas as mensagens, presentes e rankings?')) return;
+    state.messages = [];
+    state.counts = { comment:0, gift:0, like:0, member:0, follow:0, share:0 };
+    state.giftHistory = [];
+    state.topUsers.clear();
+    state.totalComments = state.totalGifts = state.totalLikes = state.totalViewers = 0;
+    $('statComments').textContent = '0';
+    $('statGifts').textContent = '0';
+    $('statLikes').textContent = '0';
+    $('statViewers').textContent = '0';
+    rerenderFeed();
+    renderGifts();
+    renderTopUsers();
+    updateChipCounters();
+    showToast('Histórico limpo.', 'success');
+  });
+
+  $('resetSettingsBtn').addEventListener('click', () => {
+    if (!confirm('Restaurar todas as configurações para o padrão?\n\nA senha NÃO será removida.')) return;
+    state.settings = { ...DEFAULT_SETTINGS };
+    saveSettings();
+    applySettings();
+    loadSettingsIntoUI();
+    showToast('Configurações restauradas ao padrão.', 'success');
+  });
+
+  /* =========================================================
+     CONTROLES DE UI (dashboard)
+     ========================================================= */
+  document.querySelectorAll('.chip[data-filter]').forEach((chip) => {
+    chip.addEventListener('click', () => {
+      const f = chip.dataset.filter;
+      chip.classList.toggle('active');
+      if (state.filters.has(f)) state.filters.delete(f);
+      else state.filters.add(f);
+      rerenderFeed();
+    });
+  });
+
+  let searchTimer;
+  $('searchInput').addEventListener('input', (e) => {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(() => {
+      state.searchTerm = e.target.value.trim();
+      rerenderFeed();
+    }, 200);
+  });
+
+  $('btnAutoScroll').addEventListener('click', (e) => {
+    state.autoScroll = !state.autoScroll;
+    e.currentTarget.classList.toggle('active', state.autoScroll);
+    // Salva no settings
+    state.settings.autoScroll = state.autoScroll;
+    saveSettings();
+    if (state.autoScroll) {
+      const feed = $('feed');
+      feed.scrollTop = feed.scrollHeight;
+    }
+  });
+
+  $('btnSound').addEventListener('click', (e) => {
+    state.soundEnabled = !state.soundEnabled;
+    e.currentTarget.classList.toggle('active', state.soundEnabled);
+    state.settings.soundEnabled = state.soundEnabled;
+    saveSettings();
+  });
+
+  $('btnClear').addEventListener('click', () => {
+    $('clearHistoryBtn').click();
+  });
+
+  $('feed').addEventListener('scroll', () => {
+    const feed = $('feed');
+    const atBottom = feed.scrollHeight - feed.scrollTop - feed.clientHeight < 60;
+    if (!atBottom && state.autoScroll) {
+      state.autoScroll = false;
+      $('btnAutoScroll').classList.remove('active');
+    }
+  });
+
+  /* =========================================================
+     INICIALIZAÇÃO
+     ========================================================= */
+  loadSettings();
+  applySettings();
+  updateChipCounters();
+  usernameInput.focus();
+
+})();
+</script>
+</body>
+</html>
